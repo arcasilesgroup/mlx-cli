@@ -1,0 +1,37 @@
+name: check
+# The code gate of mlx-cli: format, lint and build, on the one system the tool
+# runs on (macOS on Apple Silicon - the README's requirement). A branch is
+# checked through its pull request only, so one change never runs twice; main
+# records every result the same way.
+# Every action is pinned by commit SHA: a tag is mutable, a SHA is not.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# One suite at a time per ref: a pushed-over PR run is dead weight. On main
+# nothing is cancelled - every result a branch reaches is recorded.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # macOS on Apple Silicon is the only system mlx runs on; macos-26 is the
+    # image the organization's macOS jobs run on.
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The image's stable Rust may not carry rustfmt or clippy; adding a
+      # component that is already there is a no-op.
+      - name: Toolchain components
+        run: rustup component add rustfmt clippy
+      - name: Format (cargo fmt --check)
+        run: cargo fmt --check
+      - name: Lint (cargo clippy, warnings as errors)
+        run: cargo clippy -- -D warnings
+      - name: Build (cargo build --locked)
+        run: cargo build --locked
